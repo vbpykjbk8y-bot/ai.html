@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>語法點教學投影片（文字腳本＋AI示意圖）生成器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 引入 Phosphor Icons 圖示庫 -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂捲軸與微動畫 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f8fafc;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .slide-highlight {
+            background: linear-gradient(120deg, #fef08a 0%, #fde047 100%);
+            padding: 0.1rem 0.35rem;
+            border-radius: 0.35rem;
+            font-weight: 700;
+            color: #854d0e;
+        }
+        .slide-screen-bg {
+            background-color: #ffffff;
+            background-image: radial-gradient(#e2e8f0 0.75px, transparent 0.75px);
+            background-size: 16px 16px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="ph-bold ph-presentation-chart text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                        語法點教學投影片生成器
+                        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            文字腳本 ＋ AI 示意圖
+                        </span>
+                    </h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">NotebookLM 知識庫整合 × 單一 Pattern 循環 × AI 課堂情境插畫生成</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="loadPreset('chinese_ba', true)" class="text-xs sm:text-sm px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-medium transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="ph-bold ph-sparkle"></i>
+                    <span>華語「把」字句範例</span>
+                </button>
+                <button type="button" onclick="loadPreset('english_used_to', true)" class="text-xs sm:text-sm px-3 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-medium transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="ph-bold ph-sparkle"></i>
+                    <span>英文 used to 範例</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 全域提示訊息區 (取代 alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 圖片放大檢視燈箱 (Lightbox Modal) -->
+    <div id="image-lightbox" onclick="closeLightbox(event)" class="fixed inset-0 z-50 hidden bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-4 sm:p-8">
+        <div class="relative max-w-4xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+            <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="ph-duotone ph-image text-amber-400 text-xl"></i>
+                    <span id="lightbox-title" class="font-bold text-sm sm:text-base">教學示意圖預覽</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="lightbox-download-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                        <i class="ph-bold ph-download-simple"></i> 下載 PNG
+                    </button>
+                    <button type="button" onclick="closeLightbox()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer">
+                        <i class="ph-bold ph-x text-lg"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="bg-slate-100 flex items-center justify-center p-4 max-h-[75vh] overflow-auto">
+                <img id="lightbox-img" src="" alt="放大教學示意圖" class="max-w-full max-h-[68vh] rounded-xl shadow-md object-contain">
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-600">
+                <span class="font-bold text-slate-700">視覺引導說明：</span>
+                <span id="lightbox-caption"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主內容區：雙欄響應式佈局 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- 左側：備課參數與講義輸入區 (5欄) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5 lg:sticky lg:top-22">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="ph-duotone ph-sliders-horizontal text-indigo-600 text-xl"></i>
+                        備課設定與講義知識庫
+                    </h2>
+                    <button type="button" onclick="clearForm()" class="text-xs text-slate-400 hover:text-slate-600 transition flex items-center gap-1 cursor-pointer">
+                        <i class="ph ph-eraser"></i> 清空
+                    </button>
+                </div>
+
+                <form id="generator-form" onsubmit="handleGenerate(event)" class="space-y-4">
+                    <!-- 1. 目標語法點 -->
+                    <div>
+                        <label for="grammar-point" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                            1. 目標語法點 <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="grammar-point" required
+                            placeholder="例如：華語「把」字句（處置式）、英文現在完成式、日文「〜てしまう」"
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                    </div>
+
+                    <!-- 2. 教學對象與程度 -->
+                    <div>
+                        <label for="target-audience" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                            2. 教學對象與程度
+                        </label>
+                        <input type="text" id="target-audience"
+                            placeholder="例如：華語初級 A2 成人學習者 / 國中二年級"
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        <!-- 快速標籤 -->
+                        <div class="flex flex-wrap gap-1.5 mt-2">
+                            <button type="button" onclick="setAudience('零基礎初級 (CEFR A1)')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 transition cursor-pointer">零基礎初級 A1</button>
+                            <button type="button" onclick="setAudience('國中 / 初進階 (CEFR A2)')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 transition cursor-pointer">國中/初進階 A2</button>
+                            <button type="button" onclick="setAudience('高中 / 中級 (CEFR B1)')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 transition cursor-pointer">高中/中級 B1</button>
+                            <button type="button" onclick="setAudience('中高級學習者 (CEFR B2+)')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 transition cursor-pointer">中高級 B2+</button>
+                        </div>
+                    </div>
+
+                    <!-- 3. 教學模型與理念選擇 -->
+                    <div class="space-y-2">
+                        <label for="teaching-model" class="block text-sm font-semibold text-slate-700">
+                            3. 教學模型與教學理念
+                        </label>
+                        <select id="teaching-model"
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                            <option value="PPP 模型（呈現 Presentation → 操練 Practice → 應用 Production）＋ 引導式發現（Guided Discovery）">PPP 模型（呈現→操練→應用）＋ 引導式發現</option>
+                            <option value="TTT 模型（測試 Test → 教學 Teach → 再測試 Test）">TTT 模型（測試→教學→再測試）</option>
+                            <option value="任務型教學法（TBLT：前任務 → 任務環 → 語言聚焦）">任務型教學法（TBLT）</option>
+                            <option value="情境式教學法（Situational Language Teaching：高頻生活情境帶入）">情境式教學法（Situational）</option>
+                            <option value="PACE 故事引導模型（Presentation 故事呈現 → Attention 注意 → Co-construction 師生共建規則 → Extension 延伸應用）">PACE 故事引導模型</option>
+                        </select>
+                        <input type="text" id="teaching-philosophy-extra"
+                            placeholder="補充教學理念（選填，如：多用視覺對比圖、全目標語授課、強調溝通功能）"
+                            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                    </div>
+
+                    <!-- 4. 單一 Pattern 循環設定開關 -->
+                    <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100 flex items-start justify-between gap-3">
+                        <div class="space-y-0.5">
+                            <label for="single-pattern-toggle" class="text-sm font-bold text-indigo-950 flex items-center gap-1.5 cursor-pointer">
+                                <i class="ph-fill ph-arrows-clockwise text-indigo-600"></i>
+                                單一 Pattern 完整循環原則
+                            </label>
+                            <p class="text-xs text-indigo-700/90 leading-relaxed">
+                                強制拆分子句型！完整跑完「Pattern 1 呈現→操練→應用」後才進入 Pattern 2，避免學生認知超載。
+                            </p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer mt-1 shrink-0">
+                            <input type="checkbox" id="single-pattern-toggle" checked class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+
+                    <!-- 5. NotebookLM 講義萃取 / 教學注意事項 -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="notebooklm-notes" class="block text-sm font-semibold text-slate-700">
+                                4. NotebookLM 講義萃取 / 教學注意事項
+                            </label>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">知識庫貼上區</span>
+                        </div>
+                        <textarea id="notebooklm-notes" rows="5"
+                            placeholder="請貼上從 NotebookLM 整理出的老師講義重點，例如：&#10;• 語法分類與功能&#10;• 學生常犯錯誤（如：受詞必須是確指、否定詞「沒」要放在「把」前面）&#10;• 建議拆分的 Pattern 順序（先教「把+O+V+結果」，再教否定句）"
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition leading-relaxed"></textarea>
+                    </div>
+
+                    <!-- 生成按鈕 -->
+                    <button type="submit" id="generate-btn"
+                        class="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm sm:text-base shadow-md shadow-indigo-200 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                        <i class="ph-bold ph-magic-wand text-lg"></i>
+                        <span>生成語法點教學投影片腳本</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- 右側：投影片腳本預覽與匯出區 (7欄) -->
+            <section class="lg:col-span-7 space-y-5">
+
+                <!-- 初始歡迎狀態 (未生成前顯示) -->
+                <div id="empty-state" class="bg-white rounded-2xl border border-slate-200 border-dashed p-8 sm:p-12 text-center space-y-4">
+                    <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                        <i class="ph-duotone ph-slideshow text-3xl"></i>
+                    </div>
+                    <div class="max-w-md mx-auto space-y-2">
+                        <h3 class="text-lg font-bold text-slate-800">準備好設計您的語法教學簡報了嗎？</h3>
+                        <p class="text-sm text-slate-500 leading-relaxed">
+                            在左側輸入語法點，並貼上您從 <strong class="text-slate-700">NotebookLM</strong> 整理的老師講義注意事項。AI 將為您拆解句型結構、撰寫教師指導語，並可<strong class="text-indigo-600">一鍵繪製無文字干擾的課堂教學示意圖</strong>！
+                        </p>
+                    </div>
+                    <div class="pt-2 flex flex-wrap justify-center gap-2">
+                        <button type="button" onclick="loadPreset('chinese_ba', true)" class="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition cursor-pointer flex items-center gap-1.5">
+                            <i class="ph-bold ph-sparkle"></i> 立即試跑：華語「把」字句
+                        </button>
+                        <button type="button" onclick="loadPreset('english_used_to', true)" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold transition cursor-pointer flex items-center gap-1.5">
+                            <i class="ph-bold ph-sparkle"></i> 立即試跑：英文 used to
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 載入中狀態 (生成時顯示) -->
+                <div id="loading-state" class="hidden bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-5 shadow-sm">
+                    <div class="relative w-16 h-16 mx-auto">
+                        <div class="absolute inset-0 rounded-full border-4 border-indigo-100"></div>
+                        <div class="absolute inset-0 rounded-full border-4 border-indigo-600 border-t-transparent animate-spin"></div>
+                        <div class="absolute inset-0 flex items-center justify-center text-indigo-600">
+                            <i class="ph-fill ph-brain text-2xl animate-pulse"></i>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <h3 id="loading-title" class="text-base font-bold text-slate-800">正在分析語法結構與學生盲點...</h3>
+                        <p id="loading-subtitle" class="text-xs text-slate-500">依據您的教學模型編排單一 Pattern 呈現→操練→應用投影片</p>
+                    </div>
+                    <div class="max-w-xs mx-auto bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                        <div class="bg-indigo-600 h-full w-2/3 rounded-full animate-pulse"></div>
+                    </div>
+                </div>
+                    <!-- 頂部匯出與批次生圖工具列 -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span class="text-sm font-bold text-slate-800" id="result-header-title">已生成教學投影片腳本</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium" id="total-slides-badge">0 頁</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="batch-img-btn" onclick="generateAllImages()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+                                <i class="ph-bold ph-sparkle"></i>
+                                <span id="batch-img-btn-text">一鍵生成全部示意圖</span>
+                            </button>
+                            <button type="button" onclick="copyFullMarkdown()" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer" title="複製完整 Markdown（含教師指導語，適合貼入 Notion 或 Word）">
+                                <i class="ph-bold ph-copy"></i>
+                                <span>複製完整腳本</span>
+                            </button>
+                            <button type="button" onclick="copySlideTextOnly()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer" title="僅複製每頁投影片畫面文字（適合直接貼入 Gamma 或 PPT 生成器）">
+                                <i class="ph-bold ph-presentation"></i>
+                                <span>複製純畫面文字</span>
+                            </button>
+                            <button type="button" onclick="downloadMarkdown()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer">
+                                <i class="ph-bold ph-download-simple"></i>
+                                <span>下載 .md</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 1. 語法類型診斷卡片 -->
+                    <div class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl p-5 sm:p-6 shadow-md space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                            <div class="flex items-center gap-2">
+                                <i class="ph-duotone ph-stethoscope text-amber-400 text-xl"></i>
+                                <h3 class="font-bold text-base">語法類型診斷與教學策略</h3>
+                            </div>
+                            <span id="diag-category" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                                結構與功能並重型
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div class="bg-white/5 rounded-xl p-3.5 border border-white/10 space-y-1.5">
+                                <div class="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-lightbulb"></i> 核心教學切入點與特性
+                                </div>
+                                <p id="diag-characteristics" class="text-slate-200 text-xs sm:text-sm leading-relaxed"></p>
+                            </div>
+                            <div class="bg-rose-500/10 rounded-xl p-3.5 border border-rose-400/20 space-y-1.5">
+                                <div class="text-xs font-semibold text-rose-300 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-warning-circle"></i> 學生常見盲點與教學禁忌
+                                </div>
+                                <p id="diag-pitfalls" class="text-slate-200 text-xs sm:text-sm leading-relaxed"></p>
+                            </div>
+                        </div>
+
+                        <!-- Pattern 拆解總覽 -->
+                        <div class="bg-white/5 rounded-xl p-3.5 border border-white/10">
+                            <div class="text-xs font-semibold text-emerald-300 mb-2 flex items-center gap-1.5">
+                                <i class="ph-bold ph-git-branch"></i> 句型拆解順序（教完、練完一個再進下一個）
+                            </div>
+                            <div id="diag-patterns-list" class="flex flex-wrap gap-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Pattern 分頁篩選列 -->
+                    <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
+                        <div id="pattern-tabs" class="flex items-center gap-2">
+                            <!-- 動態產生分頁按鈕 -->
+                        </div>
+                    </div>
+
+                    <!-- 3. 投影片卡片列表區 -->
+                    <div id="slides-list" class="space-y-5">
+                        <!-- 動態產生投影片卡片 -->
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="border-t border-slate-200 bg-white mt-12 py-4">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2">
+            <p>語法點教學投影片生成器 — 專為語言教師打造的結構化備課工作流</p>
+            <p>提示：建議先透過 NotebookLM 彙整教研室講義規範，再貼入左側欄位以獲得最精準的產出</p>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 全域狀態管理
+        // ==========================================
+        let currentGeneratedData = null;
+        let activePatternFilter = 'ALL';
+        // 儲存各投影片生成的圖片狀態：{ [slideNumber]: { status: 'idle'|'loading'|'done'|'error', url: string } }
+        let slideImagesState = {};
+        let isBatchGeneratingImages = false;
+
+        // 預設範例資料庫（方便教師一鍵體驗）
+        const PRESETS = {
+            chinese_ba: {
+                grammarPoint: "華語「把」字句（處置式：S + 把 + O + V + 結果/趨向補語）",
+                audience: "華語初級 (CEFR A2) 成人學習者",
+                model: "PPP 模型（呈現 Presentation → 操練 Practice → 應用 Production）＋ 引導式發現（Guided Discovery）",
+                extraPhilosophy: "避免枯燥的語法術語（如「處置式」、「結果補語」），用動作前後的狀態變化圖片讓學生自己發現「把」的功能。",
+                singlePattern: true,
+                notes: `【NotebookLM 講義萃取重點】
+1. 核心概念：「把」字句強調動作對受詞（O）造成的「影響、結果或位置移動」。沒有結果或狀態改變的動詞（如：喜歡、知道、看、去）不能用「把」。
+2. 學生三大易錯點：
+   - 動詞後面光禿禿（錯：*我把書看 → 對：我把書看完了）。
+   - 受詞必須是「確指」（雙方都知道的特定事物），不能說 *我把一本書買了。
+   - 否定詞「沒／沒有」必須放在「把」前面（錯：*我把飯沒吃完 → 對：我沒把飯吃完）。
+3. 教學拆解順序規定（嚴格遵守）：
+   - Pattern 1：肯定句「S + 把 + O + V + 完／好／乾淨」（動作完成與狀態改變）
+   - Pattern 2：位置移動「S + 把 + O + 放／拿 + 在／到／進 + 地方」
+   - Pattern 3：否定句「S + 沒(有) + 把 + O + V + 結果」`
+            },
+            english_used_to: {
+                grammarPoint: "英文 used to + V（表達過去習慣與狀態）",
+                audience: "國中二年級 / CEFR A2 學習者",
+                model: "PPP 模型（呈現 Presentation → 操練 Practice → 應用 Production）＋ 引導式發現（Guided Discovery）",
+                extraPhilosophy: "強烈對比「10年前 vs 現在」，透過視覺反差讓學生自然理解「以前常做、現在不做了」的語意。",
+                singlePattern: true,
+                notes: `【NotebookLM 講義萃取重點】
+1. 語意核心：表示「過去習慣性的動作或狀態，但現在已經停止或改變」。
+2. 學生易錯點：
+   - 容易與 be used to + V-ing（習慣於…）混淆，本堂課先完全不提 be used to，避免干擾。
+   - 否定句與疑問句時，助動詞 did 出現後，used 必須還原為原形 use（錯：*didn't used to → 對：didn't use to）。
+3. 教學拆解順序規定：
+   - Pattern 1：肯定句「S + used to + 原形動詞」（教完並練完後才進入否定）
+   - Pattern 2：否定句「S + didn't use to + 原形動詞」`
+            }
+        };
+
+        // ==========================================
+        // 表單互動輔助函式
+        // ==========================================
+        function setAudience(text) {
+            document.getElementById('target-audience').value = text;
+        }
+
+        function loadPreset(key, autoRun = false) {
+            const data = PRESETS[key];
+            if (!data) return;
+            document.getElementById('grammar-point').value = data.grammarPoint;
+            document.getElementById('target-audience').value = data.audience;
+            document.getElementById('teaching-model').value = data.model;
+            document.getElementById('teaching-philosophy-extra').value = data.extraPhilosophy;
+            document.getElementById('single-pattern-toggle').checked = data.singlePattern;
+            document.getElementById('notebooklm-notes').value = data.notes;
+            if (autoRun) {
+                showToast(`已載入「${data.grammarPoint.split('（')[0]}」範例，正在自動生成腳本...`, 'info');
+                document.getElementById('generator-form').requestSubmit();
+            } else {
+                showToast(`已載入「${data.grammarPoint.split('（')[0]}」備課範例，點擊下方按鈕即可生成！`, 'info');
+            }
+        }
+
+        function clearForm() {
+            document.getElementById('generator-form').reset();
+            document.getElementById('single-pattern-toggle').checked = true;
+            showToast('已清空表單內容', 'info');
+        }
+
+        // 自訂輕量級 Toast 提示（取代 alert）
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-slate-900 text-white border-slate-700',
+                info: 'bg-indigo-900 text-white border-indigo-700',
+                error: 'bg-rose-600 text-white border-rose-500'
+            };
+            const icons = {
+                success: 'ph-check-circle text-emerald-400',
+                info: 'ph-info text-indigo-300',
+                error: 'ph-warning-circle text-white'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type] || styles.success}`;
+            toast.innerHTML = `<i class="ph-fill ${icons[type] || icons.success} text-lg shrink-0"></i><span>${escapeHtml(message)}</span>`;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // ==========================================
+        // Gemini API 呼叫與指數退避重試機制
+        // ==========================================
+        async function fetchGeminiWithRetry(payload, maxRetries = 4) {
+            const apiKey = ""; // 執行環境自動注入
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errText = await response.text();
+                        throw new Error(`HTTP ${response.status}: ${errText}`);
+                    }
+
+                    const result = await response.json();
+                    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!text) {
+                        throw new Error("模型未回傳有效內容");
+                    }
+                    return JSON.parse(text);
+                } catch (err) {
+                    if (attempt === maxRetries) {
+                        throw err;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // 呼叫 Gemini 影像生成 API (gemini-3.1-flash-lite-image)
+        async function fetchGeminiImageWithRetry(promptText, maxRetries = 4) {
+            const apiKey = ""; // 執行環境自動注入
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent?key=${apiKey}`;
+
+            // 加上教學插畫專用風格修飾詞，避免圖片出現亂碼文字，確保適合課堂投影
+            const styledPrompt = `${promptText}. Style: clean educational language textbook illustration, modern flat vector art, clear visual storytelling, bright friendly classroom colors, uncluttered white or soft pastel background, NO text, NO words, NO letters, NO labels on the image.`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: styledPrompt }]
+                }],
+                generationConfig: {
+                    responseModalities: ['TEXT', 'IMAGE']
+                }
+            };
+
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errText = await response.text();
+                        throw new Error(`Image API HTTP ${response.status}: ${errText}`);
+                    }
+
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                    if (!part?.inlineData?.data) {
+                        throw new Error("影像模型未回傳圖片資料");
+                    }
+                    const mimeType = part.inlineData.mimeType || 'image/png';
+                    return `data:${mimeType};base64,${part.inlineData.data}`;
+                } catch (err) {
+                    if (attempt === maxRetries) {
+                        throw err;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // ==========================================
+        // 主生成流程
+        // ==========================================
+        async function handleGenerate(event) {
+            event.preventDefault();
+
+            const grammarPoint = document.getElementById('grammar-point').value.trim();
+            if (!grammarPoint) {
+                showToast('請輸入目標語法點', 'error');
+                return;
+            }
+
+            const audience = document.getElementById('target-audience').value.trim() || '一般語言學習者（依語法難度自動適配）';
+            const teachingModel = document.getElementById('teaching-model').value;
+            const extraPhilosophy = document.getElementById('teaching-philosophy-extra').value.trim();
+            const singlePattern = document.getElementById('single-pattern-toggle').checked;
+            const notes = document.getElementById('notebooklm-notes').value.trim();
+
+            // 切換 UI 至載入中狀態
+            const btn = document.getElementById('generate-btn');
+            btn.disabled = true;
+            document.getElementById('empty-state').classList.add('hidden');
+            document.getElementById('result-container').classList.add('hidden');
+            document.getElementById('loading-state').classList.remove('hidden');
+
+            // 動態更新載入提示文字
+            const loadingSteps = [
+                { t: "正在分析語法類型與學生盲點...", s: "比對 NotebookLM 講義規範與結構特徵" },
+                { t: "正在規劃單一 Pattern 教學循環...", s: "確保每個句型都完整經過「呈現 → 操練 → 應用」" },
+                { t: "正在撰寫投影片畫面文字與教師指導語...", s: "設計視覺情境圖提示與概念核對提問 (CCQs)" }
+            ];
+            let stepIdx = 0;
+            const loadingInterval = setInterval(() => {
+                stepIdx = (stepIdx + 1) % loadingSteps.length;
+                document.getElementById('loading-title').textContent = loadingSteps[stepIdx].t;
+                document.getElementById('loading-subtitle').textContent = loadingSteps[stepIdx].s;
+            }, 2600);
+
+            // 建構系統提示詞
+            const systemInstruction = `你是一位頂尖的語言教學設計專家與簡報腳本架構師（精通華語教學、英語教學及二語習得理論）。
+你的任務是將老師輸入的「目標語法點」與「NotebookLM 講義萃取注意事項」，轉化為結構嚴謹、可直接用於製作教學簡報的「逐頁投影片文字腳本」。
+
+必須嚴格遵守以下教學設計原則：
+1. 【語法類型診斷】：先分析該語法點的類型（例如：結構與功能並重型、語意辨析型、時態體貌型、固定搭配型等），指出核心教學切入點，並整理學生最容易犯的錯誤與教學禁忌。
+2. 【教學模型套用】：嚴格按照使用者指定的教學模型（預設為 PPP：呈現 Presentation → 操練 Practice → 應用 Production）與「引導式發現 (Guided Discovery)」理念設計，透過情境對比與提問讓學生自己歸納規則，避免一上來就背誦枯燥語法術語。
+3. 【單一 Pattern 完整循環原則】：${singlePattern
+    ? '（已強制開啟！）若該語法點包含多個子句型或變化（例如：肯定句、否定句、疑問句，或不同補語結構），【絕對必須】拆分成獨立的 Pattern 循環！必須完整跑完「Pattern 1 的呈現 → 操練 → 應用」所有投影片後，才能開始「Pattern 2 的呈現 → 操練 → 應用」，絕不可將不同 Pattern 混在同一頁或未練完就跳下一個。'
+    : '可依教學流暢度適度整合句型，但仍需保持清晰的呈現、操練、應用階段推進。'}
+4. 【投影片內容品質】：
+   - 投影片畫面文字（slideText）：必須精簡適合投影觀看，例句生動自然，並請將關鍵語法結構用 ==雙等號== 包起來（例如：我 ==把== 房間 ==打掃乾淨了==），前端會自動渲染為重點高亮標記。
+   - 視覺/媒材引導（mediaGuide）：具體描述該頁應放什麼圖片（如左右對比圖、連續動作圖）、短影片情境或動畫出現順序。
+   - 英文生圖提示詞（imagePrompt）：專為 AI 繪圖模型設計的英文視覺描述（30-50字），將該頁的教學情境具體化（例如 split-screen comparison showing a messy bedroom on the left and a clean tidy bedroom on the right, happy student holding a broom），不可包含任何要求寫出文字或字幕的指令。
+   - 教師指導語（teacherTalk）：寫出老師在課堂上實際開口的引導話術、步驟說明，以及檢核學生是否理解的「概念核對提問 (CCQs)」。
+5. 所有說明文字、分析與教師指導語一律使用「繁體中文」（目標語例句則使用該目標語言，若為外語可附簡短中文輔助；imagePrompt 一律使用英文）。`;
+
+            const userPrompt = `請為以下語法點設計完整的教學投影片文字腳本：
+- 【目標語法點】：${grammarPoint}
+- 【教學對象與程度】：${audience}
+- 【指定教學模型】：${teachingModel}
+- 【補充教學理念】：${extraPhilosophy || '無特別補充，請依最佳教學實務設計'}
+- 【NotebookLM 講義萃取與注意事項】：
+${notes || '無額外貼上講義，請依據你對該語法點的專業教學經驗，自動整理常見盲點並進行合理的 Pattern 拆解。'}`;
+
+            // 定義 JSON Schema 確保結構穩定輸出
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            grammarCategory: {
+                                type: "STRING",
+                                description: "語法類型標籤，例如：結構與功能並重型、語意辨析型"
+                            },
+                            characteristics: {
+                                type: "STRING",
+                                description: "該語法點的核心特性與最佳教學切入點說明"
+                            },
+                            pitfalls: {
+                                type: "STRING",
+                                description: "學生最常犯的錯誤盲點與教學禁忌"
+                            },
+                            patternsOverview: {
+                                type: "ARRAY",
+                                description: "拆分後的教學 Pattern 清單",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        patternId: { type: "STRING", description: "例如：Pattern 1" },
+                                        patternName: { type: "STRING", description: "句型公式與功能簡述" }
+                                    },
+                                    required: ["patternId", "patternName"]
+                                }
+                            },
+                            slides: {
+                                type: "ARRAY",
+                                description: "逐頁教學投影片腳本陣列",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        slideNumber: { type: "INTEGER" },
+                                        patternId: { type: "STRING", description: "對應 patternsOverview 中的 patternId，例如 Pattern 1" },
+                                        patternTitle: { type: "STRING", description: "該 Pattern 的簡短名稱" },
+                                        stageType: {
+                                            type: "STRING",
+                                            enum: ["presentation", "practice", "production", "review"],
+                                            description: "教學階段分類：presentation(呈現/引導)、practice(操練)、production(應用)、review(總結)"
+                                        },
+                                        stageLabel: {
+                                            type: "STRING",
+                                            description: "階段顯示名稱，例如：呈現與引導 (Presentation)"
+                                        },
+                                        slideTitle: {
+                                            type: "STRING",
+                                            description: "該頁投影片的主標題"
+                                        },
+                                        slideText: {
+                                            type: "STRING",
+                                            description: "投影片畫面實際顯示的精簡文字與例句（關鍵語法請用 ==雙等號== 標註，可用換行分隔）"
+                                        },
+                                        mediaGuide: {
+                                            type: "STRING",
+                                            description: "中文視覺圖片、對比圖、短影片或動畫呈現建議"
+                                        },
+                                        imagePrompt: {
+                                            type: "STRING",
+                                            description: "英文 AI 生圖提示詞，描述具體教學情境插畫（不可要求生成文字）"
+                                        },
+                                        teacherTalk: {
+                                            type: "STRING",
+                                            description: "教師指導語、引導步驟與 CCQs 概念核對提問"
+                                        }
+                                    },
+                                    required: [
+                                        "slideNumber",
+                                        "patternId",
+                                        "patternTitle",
+                                        "stageType",
+                                        "stageLabel",
+                                        "slideTitle",
+                                        "slideText",
+                                        "mediaGuide",
+                                        "imagePrompt",
+                                        "teacherTalk"
+                                    ]
+                                }
+                            }
+                        },
+                        required: [
+                            "grammarCategory",
+                            "characteristics",
+                            "pitfalls",
+                            "patternsOverview",
+                            "slides"
+                        ]
+                    }
+                }
+            };
+
+            try {
+                const data = await fetchGeminiWithRetry(payload);
+                currentGeneratedData = data;
+                slideImagesState = {}; // 重置圖片快取狀態
+                activePatternFilter = 'ALL';
+                renderResults(data);
+                showToast('投影片文字腳本生成完成！可點擊各頁「生成教學示意圖」配圖。', 'success');
+            } catch (error) {
+                console.error(error);
+                document.getElementById('loading-state').classList.add('hidden');
+                document.getElementById('empty-state').classList.remove('hidden');
+                showToast('生成過程發生錯誤，請稍後再試一次。', 'error');
+            } finally {
+                clearInterval(loadingInterval);
+                btn.disabled = false;
+            }
+        }
+
+        // ==========================================
+        // AI 教學示意圖生成與控制
+        // ==========================================
+        function updateSlideImagePrompt(slideNumber, newPrompt) {
+            if (!currentGeneratedData) return;
+            const slide = currentGeneratedData.slides.find(s => s.slideNumber === slideNumber);
+            if (slide) {
+                slide.imagePrompt = newPrompt;
+            }
+        }
+
+        async function generateSlideImage(slideNumber, silent = false) {
+            if (!currentGeneratedData) return;
+            const slide = currentGeneratedData.slides.find(s => s.slideNumber === slideNumber);
+            if (!slide) return;
+
+            // 讀取可能已被教師微調過的提示詞輸入框
+            const promptInputEl = document.getElementById(`img-prompt-input-${slideNumber}`);
+            const promptToUse = (promptInputEl ? promptInputEl.value.trim() : '') || slide.imagePrompt || slide.mediaGuide;
+            slide.imagePrompt = promptToUse;
+
+            slideImagesState[slideNumber] = { status: 'loading', url: '' };
+            renderSlideCards();
+
+            try {
+                const imageUrl = await fetchGeminiImageWithRetry(promptToUse);
+                slideImagesState[slideNumber] = { status: 'done', url: imageUrl };
+                renderSlideCards();
+                if (!silent) {
+                    showToast(`Slide ${slideNumber} 教學示意圖生成完成！`, 'success');
+                }
+            } catch (err) {
+                console.error(err);
+                slideImagesState[slideNumber] = { status: 'error', url: '' };
+                renderSlideCards();
+                if (!silent) {
+                    showToast(`Slide ${slideNumber} 示意圖生成失敗，請重試。`, 'error');
+                }
+            }
+        }
+
+        async function generateAllImages() {
+            if (!currentGeneratedData || isBatchGeneratingImages) return;
+            const targetSlides = currentGeneratedData.slides.filter(s =>
+                activePatternFilter === 'ALL' || s.patternId === activePatternFilter
+            );
+            if (targetSlides.length === 0) return;
+
+            isBatchGeneratingImages = true;
+            const batchBtn = document.getElementById('batch-img-btn');
+            const batchBtnText = document.getElementById('batch-img-btn-text');
+            batchBtn.disabled = true;
+
+            showToast(`開始批次生成 ${targetSlides.length} 張教學示意圖，請稍候...`, 'info');
+
+            let successCount = 0;
+            for (let i = 0; i < targetSlides.length; i++) {
+                const slide = targetSlides[i];
+                batchBtnText.textContent = `生成中 (${i + 1}/${targetSlides.length})...`;
+                // 若該頁尚未生成成功則進行生成
+                if (slideImagesState[slide.slideNumber]?.status !== 'done') {
+                    await generateSlideImage(slide.slideNumber, true);
+                }
+                if (slideImagesState[slide.slideNumber]?.status === 'done') {
+                    successCount++;
+                }
+            }
+
+            isBatchGeneratingImages = false;
+            batchBtn.disabled = false;
+            batchBtnText.textContent = '一鍵生成全部示意圖';
+            showToast(`批次生成完畢！成功產生 ${successCount}/${targetSlides.length} 張教學示意圖。`, 'success');
+        }
+
+        function downloadSlideImage(slideNumber) {
+            const imgState = slideImagesState[slideNumber];
+            if (!imgState || imgState.status !== 'done' || !imgState.url) return;
+            const gp = document.getElementById('grammar-point').value.trim().replace(/[\\/:*?"<>|]/g, '_') || '語法示意圖';
+            const a = document.createElement('a');
+            a.href = imgState.url;
+            a.download = `${gp}_Slide${slideNumber}_示意圖.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast(`已下載 Slide ${slideNumber} 示意圖 (.png)`, 'success');
+        }
+
+        function openLightbox(slideNumber) {
+            const imgState = slideImagesState[slideNumber];
+            const slide = currentGeneratedData?.slides?.find(s => s.slideNumber === slideNumber);
+            if (!imgState || imgState.status !== 'done' || !slide) return;
+
+            document.getElementById('lightbox-img').src = imgState.url;
+            document.getElementById('lightbox-title').textContent = `Slide ${slide.slideNumber}｜${slide.slideTitle}`;
+            document.getElementById('lightbox-caption').textContent = slide.mediaGuide;
+            document.getElementById('lightbox-download-btn').onclick = () => downloadSlideImage(slideNumber);
+            document.getElementById('image-lightbox').classList.remove('hidden');
+        }
+
+        function closeLightbox(event) {
+            if (!event || event.target.id === 'image-lightbox') {
+                document.getElementById('image-lightbox').classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 渲染結果至畫面
+        // ==========================================
+        function renderResults(data) {
+            document.getElementById('loading-state').classList.add('hidden');
+            document.getElementById('result-container').classList.remove('hidden');
+
+            // 1. 標題與總頁數
+            const gpName = document.getElementById('grammar-point').value.trim();
+            document.getElementById('result-header-title').textContent = `《${gpName}》教學腳本`;
+            document.getElementById('total-slides-badge').textContent = `共 ${data.slides.length} 頁投影片`;
+
+            // 2. 語法診斷卡片
+            document.getElementById('diag-category').textContent = data.grammarCategory;
+            document.getElementById('diag-characteristics').textContent = data.characteristics;
+            document.getElementById('diag-pitfalls').textContent = data.pitfalls;
+
+            const patternsListEl = document.getElementById('diag-patterns-list');
+            patternsListEl.innerHTML = (data.patternsOverview || []).map((p, idx) => `
+                <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 text-xs text-white">
+                    <span class="font-bold text-amber-300">${escapeHtml(p.patternId)}</span>
+                    <span class="text-white/40">|</span>
+                    <span>${escapeHtml(p.patternName)}</span>
+                    ${idx < data.patternsOverview.length - 1 ? '<i class="ph-bold ph-arrow-right text-emerald-400 ml-1"></i>' : ''}
+                </div>
+            `).join('');
+
+            // 3. 建立 Pattern 分頁 Tabs
+            renderPatternTabs(data.patternsOverview || []);
+
+            // 4. 渲染投影片卡片
+            renderSlideCards();
+        }
+
+        function renderPatternTabs(patterns) {
+            const tabsEl = document.getElementById('pattern-tabs');
+            let html = `
+                <button type="button" onclick="setPatternFilter('ALL')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${activePatternFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
+                    全部投影片 (${currentGeneratedData.slides.length})
+                </button>
+            `;
+
+            patterns.forEach(p => {
+                const count = currentGeneratedData.slides.filter(s => s.patternId === p.patternId).length;
+                const isActive = activePatternFilter === p.patternId;
+                html += `
+                    <button type="button" onclick="setPatternFilter('${escapeHtml(p.patternId)}')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${isActive ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
+                        ${escapeHtml(p.patternId)}：${escapeHtml(p.patternName)} (${count})
+                    </button>
+                `;
+            });
+
+            tabsEl.innerHTML = html;
+        }
+
+        function setPatternFilter(patternId) {
+            activePatternFilter = patternId;
+            renderPatternTabs(currentGeneratedData.patternsOverview || []);
+            renderSlideCards();
+        }
+
+        // 格式化投影片畫面文字（將 ==重點== 轉為高亮標籤，保留換行）
+        function formatSlideText(rawText) {
+            let safe = escapeHtml(rawText);
+            safe = safe.replace(/==(.+?)==/g, '<span class="slide-highlight">$1</span>');
+            return safe.replace(/\n/g, '<br>');
+        }
+
+        // 取得階段對應顏色樣式
+        function getStageBadgeStyle(stageType) {
+            switch (stageType) {
+                case 'presentation':
+                    return {
+                        badge: 'bg-amber-100 text-amber-800 border-amber-200',
+                        border: 'border-l-amber-500',
+                        icon: 'ph-eye'
+                    };
+                case 'practice':
+                    return {
+                        badge: 'bg-sky-100 text-sky-800 border-sky-200',
+                        border: 'border-l-sky-500',
+                        icon: 'ph-barbell'
+                    };
+                case 'production':
+                    return {
+                        badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                        border: 'border-l-emerald-500',
+                        icon: 'ph-chat-circle-dots'
+                    };
+                default:
+                    return {
+                        badge: 'bg-purple-100 text-purple-800 border-purple-200',
+                        border: 'border-l-purple-500',
+                        icon: 'ph-check-square'
+                    };
+            }
+        }
+
+        function renderSlideCards() {
+            const listEl = document.getElementById('slides-list');
+            const slides = currentGeneratedData.slides.filter(s =>
+                activePatternFilter === 'ALL' || s.patternId === activePatternFilter
+            );
+
+            listEl.innerHTML = slides.map(slide => {
+                const style = getStageBadgeStyle(slide.stageType);
+                const imgState = slideImagesState[slide.slideNumber] || { status: 'idle', url: '' };
+
+                // 動態決定示意圖預覽區塊的內容
+                let imageAreaHtml = '';
+                if (imgState.status === 'loading') {
+                    imageAreaHtml = `
+                        <div class="mt-3 rounded-xl border border-amber-300/80 bg-white/90 p-6 flex flex-col items-center justify-center text-center space-y-2.5">
+                            <div class="w-9 h-9 rounded-full border-3 border-amber-500 border-t-transparent animate-spin"></div>
+                            <p class="text-xs font-bold text-amber-900">AI 正在繪製課堂情境示意圖...</p>
+                            <p class="text-[11px] text-slate-500">自動過濾雜亂文字，確保適合投影教學</p>
+                        </div>
+                    `;
+                } else if (imgState.status === 'done' && imgState.url) {
+                    imageAreaHtml = `
+                        <div class="mt-3 space-y-2">
+                            <div class="relative group rounded-xl overflow-hidden border border-amber-300 bg-white shadow-xs">
+                                <img src="${imgState.url}" alt="Slide ${slide.slideNumber} 教學示意圖"
+                                    onclick="openLightbox(${slide.slideNumber})"
+                                    class="w-full h-48 sm:h-52 object-cover cursor-zoom-in transition duration-300 group-hover:scale-[1.02]">
+                                <div class="absolute top-2 right-2 flex items-center gap-1.5 opacity-95">
+                                    <button type="button" onclick="openLightbox(${slide.slideNumber})"
+                                        class="p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white text-xs backdrop-blur-xs transition cursor-pointer" title="放大檢視">
+                                        <i class="ph-bold ph-magnifying-glass-plus"></i>
+                                    </button>
+                                    <button type="button" onclick="downloadSlideImage(${slide.slideNumber})"
+                                        class="p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white text-xs backdrop-blur-xs transition cursor-pointer" title="下載 PNG 圖片">
+                                        <i class="ph-bold ph-download-simple"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <button type="button" onclick="generateSlideImage(${slide.slideNumber})"
+                                    class="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold transition flex items-center justify-center gap-1 cursor-pointer">
+                                    <i class="ph-bold ph-arrows-clockwise"></i> 重新生成
+                                </button>
+                                <button type="button" onclick="downloadSlideImage(${slide.slideNumber})"
+                                    class="py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+                                    <i class="ph-bold ph-download-simple"></i> 下載圖片
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    imageAreaHtml = `
+                        <div class="mt-3 pt-2.5 border-t border-amber-200/70 space-y-2">
+                            ${imgState.status === 'error' ? '<p class="text-[11px] text-rose-600 font-semibold">⚠️ 上次生成失敗，請點擊下方按鈕重試</p>' : ''}
+                            <button type="button" onclick="generateSlideImage(${slide.slideNumber})"
+                                class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="ph-bold ph-paint-brush-broad text-sm"></i>
+                                <span>🎨 生成教學示意圖</span>
+                            </button>
+                        </div>
+                    `;
+                }
+
+                return `
+                <article class="bg-white rounded-2xl border border-slate-200 border-l-4 ${style.border} shadow-xs overflow-hidden transition hover:shadow-md">
+                    <!-- 卡片頂部資訊列 -->
+                    <div class="px-5 py-3.5 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-bold tracking-wide">
+                                Slide ${slide.slideNumber}
+                            </span>
+                            <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
+                                ${escapeHtml(slide.patternId)}
+                            </span>
+                            <h4 class="font-bold text-slate-800 text-sm sm:text-base">
+                                ${escapeHtml(slide.slideTitle)}
+                            </h4>
+                        </div>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${style.badge}">
+                            <i class="ph-bold ${style.icon}"></i>
+                            ${escapeHtml(slide.stageLabel)}
+                        </span>
+                    </div>
+
+                    <div class="p-5 space-y-4">
+                        <!-- 1. 模擬投影幕畫面文字區 -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                                    <i class="ph-duotone ph-monitor-play text-indigo-600 text-base"></i>
+                                    投影片畫面文字（投影顯示區）
+                                </span>
+                                <button type="button" onclick="copySingleSlide(${slide.slideNumber})" class="text-xs text-slate-400 hover:text-indigo-600 flex items-center gap-1 cursor-pointer">
+                                    <i class="ph ph-copy"></i> 複製此頁
+                                </button>
+                            </div>
+                            <div class="slide-screen-bg rounded-xl border-2 border-slate-200 p-5 sm:p-6 text-slate-900 text-base sm:text-lg font-medium leading-relaxed shadow-inner">
+                                ${formatSlideText(slide.slideText)}
+                            </div>
+                        </div>
+
+                        <!-- 2. 視覺/媒材引導＋AI示意圖 與 3. 教師指導語 雙欄佈局 -->
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                            <!-- 視覺與媒材建議＋AI生圖區 (5欄) -->
+                            <div class="md:col-span-5 bg-amber-50/70 rounded-xl p-4 border border-amber-200/80 space-y-2">
+                                <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                                    <i class="ph-duotone ph-image text-amber-600 text-base"></i>
+                                    視覺／圖片／影片引導建議
+                                </div>
+                                <p class="text-xs sm:text-sm text-amber-950/90 leading-relaxed">
+                                    ${escapeHtml(slide.mediaGuide)}
+                                </p>
+
+                                <!-- 可展開微調的 AI 繪圖提示詞 -->
+                                <details class="pt-1">
+                                    <summary class="text-[11px] font-semibold text-amber-800/80 hover:text-amber-950 cursor-pointer select-none">
+                                        微調 AI 繪圖提示詞 (英文 Prompt)
+                                    </summary>
+                                    <textarea id="img-prompt-input-${slide.slideNumber}"
+                                        rows="2"
+                                        onchange="updateSlideImagePrompt(${slide.slideNumber}, this.value)"
+                                        class="mt-1.5 w-full rounded-lg border border-amber-300 bg-white/90 p-2 text-[11px] text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500">${escapeHtml(slide.imagePrompt || '')}</textarea>
+                                </details>
+
+                                <!-- AI 示意圖按鈕或預覽圖 -->
+                                ${imageAreaHtml}
+                            </div>
+
+                            <!-- 教師指導語與 CCQs (7欄) -->
+                            <div class="md:col-span-7 bg-indigo-50/50 rounded-xl p-4 border border-indigo-100 space-y-1.5">
+                                <div class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                                    <i class="ph-duotone ph-chalkboard-teacher text-indigo-600 text-base"></i>
+                                    教師指導語 (Teacher Talk & CCQs)
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                                    ${escapeHtml(slide.teacherTalk)}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // 匯出與剪貼簿功能（使用相容 iFrame 的 execCommand）
+        // ==========================================
+        function copyToClipboardFallback(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                return true;
+            } catch (err) {
+                return false;
+            } finally {
+                document.body.removeChild(textarea);
+            }
+        }
+
+        function buildFullMarkdown() {
+            if (!currentGeneratedData) return '';
+            const gp = document.getElementById('grammar-point').value.trim();
+            const audience = document.getElementById('target-audience').value.trim();
+            const model = document.getElementById('teaching-model').value;
+
+            let md = `# 語法點教學投影片腳本：${gp}\n\n`;
+            md += `- **教學對象**：${audience || '未指定'}\n`;
+            md += `- **教學模型**：${model}\n`;
+            md += `- **語法類型診斷**：${currentGeneratedData.grammarCategory}\n\n`;
+            md += `## 教學策略與注意事項\n`;
+            md += `- **核心切入點**：${currentGeneratedData.characteristics}\n`;
+            md += `- **學生常見盲點**：${currentGeneratedData.pitfalls}\n\n`;
+            md += `### 句型拆解順序\n`;
+            (currentGeneratedData.patternsOverview || []).forEach(p => {
+                md += `- **${p.patternId}**：${p.patternName}\n`;
+            });
+            md += `\n---\n\n## 逐頁投影片腳本\n\n`;
+
+            currentGeneratedData.slides.forEach(s => {
+                const cleanSlideText = s.slideText.replace(/==/g, '**');
+                md += `### Slide ${s.slideNumber}｜${s.patternId} - ${s.slideTitle}【${s.stageLabel}】\n\n`;
+                md += `**【投影片畫面文字】**\n> ${cleanSlideText.replace(/\n/g, '\n> ')}\n\n`;
+                md += `**【視覺／媒材引導】**\n${s.mediaGuide}\n\n`;
+                md += `**【教師指導語 (Teacher Talk)】**\n${s.teacherTalk}\n\n`;
+                md += `---\n\n`;
+            });
+
+            return md;
+        }
+
+        function copyFullMarkdown() {
+            const md = buildFullMarkdown();
+            if (copyToClipboardFallback(md)) {
+                showToast('已複製完整 Markdown 教學腳本（含教師指導語）！', 'success');
+            } else {
+                showToast('複製失敗，請手動選取內容', 'error');
+            }
+        }
+
+        function copySlideTextOnly() {
+            if (!currentGeneratedData) return;
+            const gp = document.getElementById('grammar-point').value.trim();
+            let text = `# ${gp}\n\n`;
+            currentGeneratedData.slides.forEach(s => {
+                const cleanSlideText = s.slideText.replace(/==/g, '');
+                text += `--- Slide ${s.slideNumber}: ${s.slideTitle} ---\n${cleanSlideText}\n\n`;
+            });
+            if (copyToClipboardFallback(text)) {
+                showToast('已複製「純畫面文字」，可直接貼入 Gamma 或簡報工具生成投影片！', 'success');
+            } else {
+                showToast('複製失敗', 'error');
+            }
+        }
+
+        function copySingleSlide(slideNumber) {
+            if (!currentGeneratedData) return;
+            const s = currentGeneratedData.slides.find(item => item.slideNumber === slideNumber);
+            if (!s) return;
+            const cleanText = s.slideText.replace(/==/g, '**');
+            const out = `Slide ${s.slideNumber}｜${s.slideTitle}（${s.stageLabel}）\n【畫面文字】\n${cleanText}\n【媒材引導】${s.mediaGuide}\n【教師指導語】${s.teacherTalk}`;
+            if (copyToClipboardFallback(out)) {
+                showToast(`已複製 Slide ${slideNumber} 完整內容`, 'success');
+            }
+        }
+
+        function downloadMarkdown() {
+            const md = buildFullMarkdown();
+            const gp = document.getElementById('grammar-point').value.trim().replace(/[\\/:*?"<>|]/g, '_') || '語法教學腳本';
+            const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${gp}_教學投影片腳本.md`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('已下載 Markdown 腳本檔案', 'success');
+        }
+    </script>
+</body>
+</html>
